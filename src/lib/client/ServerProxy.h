@@ -89,6 +89,9 @@ private:
   void keyDown(uint16_t id, uint16_t mask, uint16_t button, const std::string &lang);
   void keyRepeat();
   void keyUp();
+  void physicalKeyDown();
+  void physicalKeyRepeat();
+  void physicalKeyUp();
   void mouseDown();
   void mouseUp();
   void mouseMove();

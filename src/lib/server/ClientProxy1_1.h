@@ -20,4 +20,11 @@ public:
   void keyDown(KeyID, KeyModifierMask, KeyButton, const std::string &) override;
   void keyRepeat(KeyID, KeyModifierMask, int32_t count, KeyButton, const std::string &) override;
   void keyUp(KeyID, KeyModifierMask, KeyButton) override;
+
+protected:
+  void setPhysicalKeySideChannelEnabled(bool enabled);
+  bool physicalKeySideChannelEnabled() const;
+
+private:
+  bool m_physicalKeySideChannelEnabled = false;
 };

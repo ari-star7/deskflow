@@ -227,6 +227,10 @@ ServerProxy::ConnectionResult ServerProxy::parseMessage(const uint8_t *code)
     uint16_t button = 0;
     ProtocolUtil::readf(m_stream, kMsgDKeyDown + 4, &id, &mask, &button);
     LOG_VERBOSE("recv key down id=0x%08x, mask=0x%04x, button=0x%04x", id, mask, button);
+    LOG_DEBUG(
+        "raw-physical protocol recv key-down mask=0x%04x button=0x%04x", static_cast<unsigned int>(mask),
+        static_cast<unsigned int>(button)
+    );
 
     keyDown(id, mask, button, "");
   }
@@ -239,8 +243,24 @@ ServerProxy::ConnectionResult ServerProxy::parseMessage(const uint8_t *code)
 
     ProtocolUtil::readf(m_stream, kMsgDKeyDownLang + 4, &id, &mask, &button, &lang);
     LOG_VERBOSE("recv key down id=0x%08x, mask=0x%04x, button=0x%04x, lang=\"%s\"", id, mask, button, lang.c_str());
+    LOG_DEBUG(
+        "raw-physical protocol recv key-down-v18 mask=0x%04x button=0x%04x", static_cast<unsigned int>(mask),
+        static_cast<unsigned int>(button)
+    );
 
     keyDown(id, mask, button, lang);
+  }
+
+  else if (memcmp(code, kMsgDPhysicalKeyDown, 4) == 0) {
+    physicalKeyDown();
+  }
+
+  else if (memcmp(code, kMsgDPhysicalKeyRepeat, 4) == 0) {
+    physicalKeyRepeat();
+  }
+
+  else if (memcmp(code, kMsgDPhysicalKeyUp, 4) == 0) {
+    physicalKeyUp();
   }
 
   else if (memcmp(code, kMsgDKeyUp, 4) == 0) {
@@ -619,6 +639,10 @@ void ServerProxy::keyRepeat()
                     "button=0x%04x, lang=\"%s\"",
        id, mask, count, button, lang.c_str())
   );
+  LOG_DEBUG(
+      "raw-physical protocol recv key-repeat mask=0x%04x count=%d button=0x%04x", static_cast<unsigned int>(mask),
+      static_cast<int>(count), static_cast<unsigned int>(button)
+  );
 
   // translate
   KeyID id2 = translateKey(static_cast<KeyID>(id));
@@ -641,6 +665,10 @@ void ServerProxy::keyUp()
   uint16_t button;
   ProtocolUtil::readf(m_stream, kMsgDKeyUp + 4, &id, &mask, &button);
   LOG_VERBOSE("recv key up id=0x%08x, mask=0x%04x, button=0x%04x", id, mask, button);
+  LOG_DEBUG(
+      "raw-physical protocol recv key-up mask=0x%04x button=0x%04x", static_cast<unsigned int>(mask),
+      static_cast<unsigned int>(button)
+  );
 
   // translate
   KeyID id2 = translateKey(static_cast<KeyID>(id));
@@ -650,6 +678,44 @@ void ServerProxy::keyUp()
 
   // forward
   m_client->keyUp(id2, mask2, button);
+}
+
+void ServerProxy::physicalKeyDown()
+{
+  uint16_t sourcePlatform = 0;
+  uint16_t mask = 0;
+  uint16_t button = 0;
+  ProtocolUtil::readf(m_stream, kMsgDPhysicalKeyDown + 4, &sourcePlatform, &mask, &button);
+  LOG_DEBUG(
+      "raw-physical protocol recv physical-key-down source=%u mask=0x%04x button=0x%04x",
+      static_cast<unsigned int>(sourcePlatform), static_cast<unsigned int>(mask), static_cast<unsigned int>(button)
+  );
+}
+
+void ServerProxy::physicalKeyRepeat()
+{
+  uint16_t sourcePlatform = 0;
+  uint16_t mask = 0;
+  uint16_t count = 0;
+  uint16_t button = 0;
+  ProtocolUtil::readf(m_stream, kMsgDPhysicalKeyRepeat + 4, &sourcePlatform, &mask, &count, &button);
+  LOG_DEBUG(
+      "raw-physical protocol recv physical-key-repeat source=%u mask=0x%04x count=%u button=0x%04x",
+      static_cast<unsigned int>(sourcePlatform), static_cast<unsigned int>(mask), static_cast<unsigned int>(count),
+      static_cast<unsigned int>(button)
+  );
+}
+
+void ServerProxy::physicalKeyUp()
+{
+  uint16_t sourcePlatform = 0;
+  uint16_t mask = 0;
+  uint16_t button = 0;
+  ProtocolUtil::readf(m_stream, kMsgDPhysicalKeyUp + 4, &sourcePlatform, &mask, &button);
+  LOG_DEBUG(
+      "raw-physical protocol recv physical-key-up source=%u mask=0x%04x button=0x%04x",
+      static_cast<unsigned int>(sourcePlatform), static_cast<unsigned int>(mask), static_cast<unsigned int>(button)
+  );
 }
 
 void ServerProxy::mouseDown()

@@ -1190,6 +1190,16 @@ void MSWindowsKeyState::fakeKey(const Keystroke &keystroke)
     if (scanCode & 0x100)
       flags |= KEYEVENTF_EXTENDEDKEY;
 
+    const unsigned int rawScanCode = scanCode & 0xff;
+    const unsigned int isExtended = (scanCode & 0x100) ? 1 : 0;
+
+    LOG_DEBUG(
+        "raw-physical windows key-synth mask=0x%04x button=0x%04x rawScan=0x%02x extended=%u flags=0x%08x press=%u repeat=%u",
+        static_cast<unsigned int>(getActiveModifiers()), static_cast<unsigned int>(keystroke.m_data.m_button.m_button),
+        rawScanCode, isExtended, static_cast<unsigned int>(flags), keystroke.m_data.m_button.m_press ? 1 : 0,
+        keystroke.m_data.m_button.m_repeat ? 1 : 0
+    );
+
     // vk,sc,flags,keystroke.m_data.m_button.m_repeat
 
     m_desks->fakeKeyEvent(vk, scanCode, flags, keystroke.m_data.m_button.m_repeat);

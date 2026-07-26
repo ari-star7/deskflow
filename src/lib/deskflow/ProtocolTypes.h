@@ -45,7 +45,7 @@ static const int16_t kProtocolMajorVersion = 1;
  * @note When incrementing the minor version, the Deskflow application version should also increment
  * @since Protocol version 1.0
  */
-static const int16_t kProtocolMinorVersion = 8;
+static const int16_t kProtocolMinorVersion = 9;
 
 /**
  * @brief Default TCP port for Deskflow connections
@@ -683,6 +683,50 @@ extern const char *const kMsgDKeyUp;
  * @since Protocol version 1.0
  */
 extern const char *const kMsgDKeyUp1_0;
+
+/**
+ * @brief Physical key press event for raw-physical keyboard mode experiments.
+ *
+ * **Message Code**: `"DPKD"`
+ * **Direction**: Primary → Secondary
+ * **Format**: `"DPKD%2i%2i%2i"`
+ * **Parameters**:
+ * - `$1`: Source platform (2 bytes) - sender-side physical-code namespace.
+ * - `$2`: KeyModifierMask (2 bytes) - active modifier keys.
+ * - `$3`: KeyButton (2 bytes) - sender-side physical key code.
+ *
+ * This message carries only sender-side physical-code metadata. It is currently
+ * an experimental side-channel; clients may log or ignore it until raw-physical
+ * OS injection is implemented.
+ */
+extern const char *const kMsgDPhysicalKeyDown;
+
+/**
+ * @brief Physical key auto-repeat event for raw-physical keyboard mode experiments.
+ *
+ * **Message Code**: `"DPKR"`
+ * **Direction**: Primary → Secondary
+ * **Format**: `"DPKR%2i%2i%2i%2i"`
+ * **Parameters**:
+ * - `$1`: Source platform (2 bytes) - sender-side physical-code namespace.
+ * - `$2`: KeyModifierMask (2 bytes) - active modifier keys.
+ * - `$3`: Repeat count (2 bytes) - number of repeats.
+ * - `$4`: KeyButton (2 bytes) - sender-side physical key code.
+ */
+extern const char *const kMsgDPhysicalKeyRepeat;
+
+/**
+ * @brief Physical key release event for raw-physical keyboard mode experiments.
+ *
+ * **Message Code**: `"DPKU"`
+ * **Direction**: Primary → Secondary
+ * **Format**: `"DPKU%2i%2i%2i"`
+ * **Parameters**:
+ * - `$1`: Source platform (2 bytes) - sender-side physical-code namespace.
+ * - `$2`: KeyModifierMask (2 bytes) - active modifier keys.
+ * - `$3`: KeyButton (2 bytes) - sender-side physical key code.
+ */
+extern const char *const kMsgDPhysicalKeyUp;
 
 /** @} */ // end of protocol_keyboard group
 

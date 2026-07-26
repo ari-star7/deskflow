@@ -83,6 +83,13 @@
 
 static void send_keyboard_input(WORD wVk, WORD wScan, DWORD dwFlags)
 {
+  const unsigned int rawScanCode = wScan & 0xff;
+  const unsigned int isExtended = (wScan & 0x100) ? 1 : 0;
+  LOG_DEBUG(
+      "raw-physical windows sendinput button=0x%04x rawScan=0x%02x extended=%u flags=0x%08x",
+      static_cast<unsigned int>(wScan), rawScanCode, isExtended, static_cast<unsigned int>(dwFlags)
+  );
+
   INPUT inp;
   inp.type = INPUT_KEYBOARD;
   inp.ki.wVk = (dwFlags & KEYEVENTF_UNICODE) ? 0 : wVk; // 1..254 inclusive otherwise
@@ -245,6 +252,12 @@ void MSWindowsDesks::getCursorPos(int32_t &x, int32_t &y) const
 
 void MSWindowsDesks::fakeKeyEvent(WORD virtualKey, WORD scanCode, DWORD flags, bool /*isAutoRepeat*/) const
 {
+  const unsigned int rawScanCode = scanCode & 0xff;
+  const unsigned int isExtended = (scanCode & 0x100) ? 1 : 0;
+  LOG_DEBUG(
+      "raw-physical windows fake-key-event queued button=0x%04x rawScan=0x%02x extended=%u flags=0x%08x",
+      static_cast<unsigned int>(scanCode), rawScanCode, isExtended, static_cast<unsigned int>(flags)
+  );
   sendMessage(DESKFLOW_MSG_FAKE_KEY, flags, MAKELPARAM(scanCode, virtualKey));
 }
 
@@ -725,8 +738,18 @@ void MSWindowsDesks::deskThread(const void *vdesk)
 
     case DESKFLOW_MSG_FAKE_KEY:
       // Note, this is intended to be HI/LOWORD and not HI/LOBYTE
-      send_keyboard_input(HIWORD(msg.lParam), LOWORD(msg.lParam), (DWORD)msg.wParam);
+    {
+      const auto virtualKey = HIWORD(msg.lParam);
+      const auto scanCode = LOWORD(msg.lParam);
+      const unsigned int rawScanCode = scanCode & 0xff;
+      const unsigned int isExtended = (scanCode & 0x100) ? 1 : 0;
+      LOG_DEBUG(
+          "raw-physical windows fake-key-event dispatch button=0x%04x rawScan=0x%02x extended=%u flags=0x%08x",
+          static_cast<unsigned int>(scanCode), rawScanCode, isExtended, static_cast<unsigned int>((DWORD)msg.wParam)
+      );
+      send_keyboard_input(virtualKey, scanCode, (DWORD)msg.wParam);
       break;
+    }
 
     case DESKFLOW_MSG_FAKE_BUTTON:
       if (msg.wParam != 0) {

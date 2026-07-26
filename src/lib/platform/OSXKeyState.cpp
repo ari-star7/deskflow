@@ -276,12 +276,21 @@ KeyButton OSXKeyState::mapKeyFromEvent(KeyIDs &ids, KeyModifierMask *maskOut, CG
 
   // handle up events
   uint32_t eventKind = CGEventGetType(event);
+  auto logRawPhysicalCapture = [&](const char *stage, KeyButton button) -> KeyButton {
+    const KeyModifierMask mask = (maskOut != nullptr) ? *maskOut : 0;
+    LOG_DEBUG(
+        "raw-physical macos capture stage=%s event=%u keycode=0x%04x button=0x%04x mask=0x%04x", stage,
+        static_cast<unsigned int>(eventKind), static_cast<unsigned int>(vkCode), static_cast<unsigned int>(button),
+        static_cast<unsigned int>(mask)
+    );
+    return button;
+  };
   if (eventKind == kCGEventKeyUp) {
     // the id isn't used.  we just need the same button we used on
     // the key press.  note that we don't use or reset the dead key
     // state;  up events should not affect the dead key state.
     ids.push_back(kKeyNone);
-    return mapVirtualKeyToKeyButton(vkCode);
+    return logRawPhysicalCapture("key-up", mapVirtualKeyToKeyButton(vkCode));
   }
 
   // check for special keys
@@ -289,7 +298,7 @@ KeyButton OSXKeyState::mapKeyFromEvent(KeyIDs &ids, KeyModifierMask *maskOut, CG
   if (i != m_virtualKeyMap.end()) {
     m_deadKeyState = 0;
     ids.push_back(i->second);
-    return mapVirtualKeyToKeyButton(vkCode);
+    return logRawPhysicalCapture("control-key", mapVirtualKeyToKeyButton(vkCode));
   }
 
   // get keyboard info
@@ -303,7 +312,7 @@ KeyButton OSXKeyState::mapKeyFromEvent(KeyIDs &ids, KeyModifierMask *maskOut, CG
   }
 
   if (!currentKeyboardLayout) {
-    return kKeyNone;
+    return logRawPhysicalCapture("no-layout-source", kKeyNone);
   }
 
   // get the event modifiers and remove the command and control
@@ -328,7 +337,7 @@ KeyButton OSXKeyState::mapKeyFromEvent(KeyIDs &ids, KeyModifierMask *maskOut, CG
   } else if (CGEventGetIntegerValueField(event, kCGKeyboardEventAutorepeat) == 1) {
     action = kUCKeyActionAutoKey;
   } else {
-    return 0;
+    return logRawPhysicalCapture("ignored-event", 0);
   }
 
   // translate via uchr resource
@@ -353,13 +362,13 @@ KeyButton OSXKeyState::mapKeyFromEvent(KeyIDs &ids, KeyModifierMask *maskOut, CG
           ids.push_back(IOSXKeyResource::unicharToKeyID(chars[i]));
         }
         adjustAltGrModifier(ids, maskOut, isCommand);
-        return mapVirtualKeyToKeyButton(vkCode);
+        return logRawPhysicalCapture("translated", mapVirtualKeyToKeyButton(vkCode));
       }
-      return 0;
+      return logRawPhysicalCapture("dead-key-pending", 0);
     }
   }
 
-  return 0;
+  return logRawPhysicalCapture("translate-failed", 0);
 }
 
 bool OSXKeyState::fakeCtrlAltDel()
