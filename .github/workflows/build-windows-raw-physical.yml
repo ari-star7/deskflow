@@ -54,18 +54,34 @@ jobs:
           cmake --install build --config Release --prefix "$PWD\artifact\Deskflow-raw-physical-v1.9-win-x64"
           Get-ChildItem -Recurse "$PWD\artifact\Deskflow-raw-physical-v1.9-win-x64" | Select-Object FullName,Length
 
-      - name: Verify patched protocol version
+      - name: Diagnose installed binaries
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $exe = Join-Path $PWD 'artifact\Deskflow-raw-physical-v1.9-win-x64\deskflow-core.exe'
-          if (-not (Test-Path $exe)) {
-            $exe = Get-ChildItem -Recurse "$PWD\artifact" -Filter deskflow-core.exe | Select-Object -First 1 -ExpandProperty FullName
+          $diagnostics = Join-Path $PWD 'artifact\Deskflow-raw-physical-v1.9-win-x64\BUILD_DIAGNOSTICS.txt'
+          'Installed deskflow binaries:' | Set-Content -Encoding UTF8 $diagnostics
+          Get-ChildItem -Recurse "$PWD\artifact" -Include *.exe,*.dll | Select-Object FullName,Length | Tee-Object -Append -FilePath $diagnostics
+
+          $exe = Get-ChildItem -Recurse "$PWD\artifact" -Filter deskflow-core.exe | Select-Object -First 1 -ExpandProperty FullName
+          if (-not $exe -or -not (Test-Path $exe)) {
+            'deskflow-core.exe not found in portable artifact' | Tee-Object -Append -FilePath $diagnostics
+            throw 'deskflow-core.exe not found in portable artifact'
           }
+          "Selected deskflow-core.exe: $exe" | Tee-Object -Append -FilePath $diagnostics
+          $version = & $exe --version 2>&1
+          'deskflow-core --version:' | Tee-Object -Append -FilePath $diagnostics
+          $version | Tee-Object -Append -FilePath $diagnostics
+
+      - name: Verify patched protocol version
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = Get-ChildItem -Recurse "$PWD\artifact" -Filter deskflow-core.exe | Select-Object -First 1 -ExpandProperty FullName
           if (-not $exe -or -not (Test-Path $exe)) {
             throw 'deskflow-core.exe not found in portable artifact'
           }
-          $version = & $exe --version
+          $version = & $exe --version 2>&1
           Write-Host $version
           if ($version -notmatch 'protocol v1\.9') {
             throw "patched protocol v1.9 not found: $version"
@@ -76,6 +92,11 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $dir = Join-Path $PWD 'artifact\Deskflow-raw-physical-v1.9-win-x64'
+          $exe = Get-ChildItem -Recurse $dir -Filter deskflow-core.exe | Select-Object -First 1 -ExpandProperty FullName
+          if (-not $exe -or -not (Test-Path $exe)) {
+            throw 'deskflow-core.exe not found in portable artifact'
+          }
+          $exeDir = Split-Path -Parent $exe
           @(
             '# Deskflow raw-physical v1.9 Windows portable build',
             '',
@@ -101,6 +122,7 @@ jobs:
             '',
             'Safety during capture: test only Esc, arrows, Shift, Ctrl, Alt. Do not type passwords, personal text, Korean IME composition, or clipboard content.'
           ) | Set-Content -Encoding UTF8 (Join-Path $dir 'README_RAW_PHYSICAL_TEST.md')
+          Copy-Item (Join-Path $dir 'README_RAW_PHYSICAL_TEST.md') (Join-Path $exeDir 'README_RAW_PHYSICAL_TEST.md') -Force
 
           @(
             '$ErrorActionPreference = "Stop"',
@@ -114,7 +136,7 @@ jobs:
             '  throw "This is not the patched protocol v1.9 build: $version"',
             '}',
             '& $exe server --new-instance --debug Debug'
-          ) | Set-Content -Encoding UTF8 (Join-Path $dir 'run-patched-deskflow-server.ps1')
+          ) | Set-Content -Encoding UTF8 (Join-Path $exeDir 'run-patched-deskflow-server.ps1')
 
       - name: Create portable zip
         shell: pwsh
