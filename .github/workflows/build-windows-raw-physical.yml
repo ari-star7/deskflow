@@ -104,8 +104,7 @@ jobs:
             '```',
             '',
             'Safety during capture: test only Esc, arrows, Shift, Ctrl, Alt. Do not type passwords, personal text, Korean IME composition, or clipboard content.'
-          ) | Set-Content -Encoding UTF8 (Join-Path $dir 'README_RAW_PHYSICAL_TEST.md')
-          Copy-Item (Join-Path $dir 'README_RAW_PHYSICAL_TEST.md') (Join-Path $exeDir 'README_RAW_PHYSICAL_TEST.md') -Force
+          ) | Set-Content -Encoding UTF8 (Join-Path $exeDir 'README_RAW_PHYSICAL_TEST.md')
 
           @(
             '$ErrorActionPreference = "Stop"',
