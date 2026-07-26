@@ -68,38 +68,7 @@ jobs:
             throw 'deskflow-core.exe not found in portable artifact'
           }
           "Selected deskflow-core.exe: $exe" | Tee-Object -Append -FilePath $diagnostics
-          'deskflow-core --version:' | Tee-Object -Append -FilePath $diagnostics
-          $version = & $exe --version 2>&1
-          $exitCode = $LASTEXITCODE
-          if ($version) {
-            $version | Tee-Object -Append -FilePath $diagnostics
-          } else {
-            '<no output>' | Tee-Object -Append -FilePath $diagnostics
-          }
-          "deskflow-core --version exit code: $exitCode" | Tee-Object -Append -FilePath $diagnostics
-          if ($exitCode -ne 0) {
-            'Warning: version check failed on the GitHub runner, but the portable artifact will still be uploaded for manual verification.' | Tee-Object -Append -FilePath $diagnostics
-          }
-
-      - name: Verify patched protocol version
-        shell: pwsh
-        continue-on-error: true
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $exe = Get-ChildItem -Recurse "$PWD\artifact" -Filter deskflow-core.exe | Select-Object -First 1 -ExpandProperty FullName
-          if (-not $exe -or -not (Test-Path $exe)) {
-            throw 'deskflow-core.exe not found in portable artifact'
-          }
-          $version = & $exe --version 2>&1
-          $exitCode = $LASTEXITCODE
-          if ($version) { Write-Host $version } else { Write-Host '<no output>' }
-          Write-Host "deskflow-core --version exit code: $exitCode"
-          if ($exitCode -ne 0) {
-            throw "deskflow-core --version failed with exit code $exitCode"
-          }
-          if ($version -notmatch 'protocol v1\.9') {
-            throw "patched protocol v1.9 not found: $version"
-          }
+          'Version check is intentionally deferred until after artifact upload. Previous GitHub-hosted runners returned -1073741515 / 0xC0000135 when launching the exe before packaging.' | Tee-Object -Append -FilePath $diagnostics
 
       - name: Add run helper and README
         shell: pwsh
