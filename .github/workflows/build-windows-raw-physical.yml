@@ -1,0 +1,161 @@
+name: build-windows-raw-physical
+
+on:
+  push:
+    branches:
+      - raw-physical-key-mode-investigation-codeonly
+      - raw-physical-key-mode-investigation
+      - raw-physical-windows-artifact
+  workflow_dispatch:
+
+jobs:
+  windows-artifact:
+    name: Windows x64 portable artifact
+    runs-on: windows-2022
+    timeout-minutes: 360
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: recursive
+
+      - name: Configure with vcpkg-managed Qt
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vcpkgRoot = $env:VCPKG_INSTALLATION_ROOT
+          if (-not $vcpkgRoot -or -not (Test-Path $vcpkgRoot)) {
+            $vcpkgRoot = 'C:\vcpkg'
+          }
+          if (-not (Test-Path $vcpkgRoot)) {
+            throw "vcpkg root not found: $vcpkgRoot"
+          }
+          $toolchain = Join-Path $vcpkgRoot 'scripts\buildsystems\vcpkg.cmake'
+          cmake -S . -B build `
+            -A x64 `
+            -DCMAKE_TOOLCHAIN_FILE="$toolchain" `
+            -DVCPKG_QT=ON `
+            -DBUILD_TESTS=OFF `
+            -DBUILD_USER_DOCS=OFF `
+            -DBUILD_DEV_DOCS=OFF
+
+      - name: Build Release
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cmake --build build --config Release --parallel
+
+      - name: Install portable tree
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cmake --install build --config Release --prefix "$PWD\artifact\Deskflow-raw-physical-v1.9-win-x64"
+          Get-ChildItem -Recurse "$PWD\artifact\Deskflow-raw-physical-v1.9-win-x64" | Select-Object FullName,Length
+
+      - name: Verify patched protocol version
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = Join-Path $PWD 'artifact\Deskflow-raw-physical-v1.9-win-x64\deskflow-core.exe'
+          if (-not (Test-Path $exe)) {
+            $exe = Get-ChildItem -Recurse "$PWD\artifact" -Filter deskflow-core.exe | Select-Object -First 1 -ExpandProperty FullName
+          }
+          if (-not $exe -or -not (Test-Path $exe)) {
+            throw 'deskflow-core.exe not found in portable artifact'
+          }
+          $version = & $exe --version
+          Write-Host $version
+          if ($version -notmatch 'protocol v1\.9') {
+            throw "patched protocol v1.9 not found: $version"
+          }
+
+      - name: Add run helper and README
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $PWD 'artifact\Deskflow-raw-physical-v1.9-win-x64'
+          @(
+            '# Deskflow raw-physical v1.9 Windows portable build',
+            '',
+            'This is an experimental patched build for testing raw physical key side-channel logging.',
+            '',
+            'Quick check:',
+            '',
+            '```powershell',
+            '.\deskflow-core.exe --version',
+            '```',
+            '',
+            'Required success signal:',
+            '',
+            '```text',
+            'protocol v1.9',
+            '```',
+            '',
+            'Run as server:',
+            '',
+            '```powershell',
+            '.\run-patched-deskflow-server.ps1',
+            '```',
+            '',
+            'Safety during capture: test only Esc, arrows, Shift, Ctrl, Alt. Do not type passwords, personal text, Korean IME composition, or clipboard content.'
+          ) | Set-Content -Encoding UTF8 (Join-Path $dir 'README_RAW_PHYSICAL_TEST.md')
+
+          @(
+            '$ErrorActionPreference = "Stop"',
+            '$exe = Join-Path $PSScriptRoot "deskflow-core.exe"',
+            'if (-not (Test-Path $exe)) {',
+            '  throw "deskflow-core.exe not found next to this script"',
+            '}',
+            '$version = & $exe --version',
+            'Write-Host $version',
+            'if ($version -notmatch "protocol v1\.9") {',
+            '  throw "This is not the patched protocol v1.9 build: $version"',
+            '}',
+            '& $exe server --new-instance --debug Debug'
+          ) | Set-Content -Encoding UTF8 (Join-Path $dir 'run-patched-deskflow-server.ps1')
+
+      - name: Create portable zip
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Compress-Archive -Path "$PWD\artifact\Deskflow-raw-physical-v1.9-win-x64" -DestinationPath "$PWD\Deskflow-raw-physical-v1.9-win-x64-portable.zip" -Force
+          Get-FileHash "$PWD\Deskflow-raw-physical-v1.9-win-x64-portable.zip" -Algorithm SHA256 | Format-List
+
+      - name: Try CPack packages
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          cmake --build build --config Release --target package --parallel
+          Get-ChildItem build -Recurse -Include *.7z,*.msi,*.zip | Select-Object FullName,Length
+
+      - name: Collect CPack outputs if present
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force cpack-output | Out-Null
+          Get-ChildItem build -Recurse -Include *.7z,*.msi,*.zip | ForEach-Object { Copy-Item $_.FullName cpack-output -Force }
+          if (-not (Get-ChildItem cpack-output -ErrorAction SilentlyContinue)) {
+            'No CPack package was produced; portable zip is the primary artifact.' | Set-Content cpack-output\NO_CPACK_OUTPUT.txt
+          }
+
+      - name: Upload portable zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: Deskflow-raw-physical-v1.9-win-x64-portable
+          path: Deskflow-raw-physical-v1.9-win-x64-portable.zip
+          if-no-files-found: error
+
+      - name: Upload install tree
+        uses: actions/upload-artifact@v4
+        with:
+          name: Deskflow-raw-physical-v1.9-win-x64-install-tree
+          path: artifact/Deskflow-raw-physical-v1.9-win-x64
+          if-no-files-found: error
+
+      - name: Upload CPack outputs
+        uses: actions/upload-artifact@v4
+        with:
+          name: Deskflow-raw-physical-v1.9-win-x64-cpack
+          path: cpack-output
+          if-no-files-found: warn
