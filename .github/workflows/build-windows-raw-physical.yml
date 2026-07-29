@@ -47,14 +47,55 @@ jobs:
           $ErrorActionPreference = 'Stop'
           cmake --build build --config Release --parallel
 
-      - name: Install portable tree
+      - name: Install portable tree and deploy runtime DLLs
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          cmake --install build --config Release --prefix "$PWD\artifact\Deskflow-raw-physical-v1.9-win-x64"
-          Get-ChildItem -Recurse "$PWD\artifact\Deskflow-raw-physical-v1.9-win-x64" | Select-Object FullName,Length
+          $installDir = "$PWD\artifact\Deskflow-raw-physical-v1.9-win-x64"
+          cmake --install build --config Release --prefix $installDir
 
-      - name: Diagnose installed binaries
+          $exe = Get-ChildItem -Recurse $installDir -Filter deskflow-core.exe | Select-Object -First 1 -ExpandProperty FullName
+          if (-not $exe -or -not (Test-Path $exe)) {
+            throw 'deskflow-core.exe not found in portable artifact'
+          }
+          $exeDir = Split-Path -Parent $exe
+
+          # cmake --install does not necessarily create a runable portable Windows tree.
+          # Deploy Qt plugins/DLLs and vcpkg dynamic dependency DLLs next to deskflow-core.exe.
+          $vcpkgRoot = $env:VCPKG_INSTALLATION_ROOT
+          if (-not $vcpkgRoot -or -not (Test-Path $vcpkgRoot)) {
+            $vcpkgRoot = 'C:\vcpkg'
+          }
+          $windeployCandidates = @(
+            (Join-Path $PWD 'build\vcpkg_installed\x64-windows\tools\Qt6\bin\windeployqt.exe'),
+            (Join-Path $vcpkgRoot 'installed\x64-windows\tools\Qt6\bin\windeployqt.exe')
+          )
+          $windeployqt = $windeployCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $windeployqt) {
+            $cmd = Get-Command windeployqt.exe -ErrorAction SilentlyContinue
+            if ($cmd) { $windeployqt = $cmd.Source }
+          }
+          if (-not $windeployqt) {
+            throw 'windeployqt.exe not found; refusing to upload a likely non-runnable Windows artifact'
+          }
+          & $windeployqt --release --no-translations --dir $exeDir $exe
+          if ($LASTEXITCODE -ne 0) {
+            throw "windeployqt failed with exit code $LASTEXITCODE"
+          }
+
+          $vcpkgBinCandidates = @(
+            (Join-Path $PWD 'build\vcpkg_installed\x64-windows\bin'),
+            (Join-Path $vcpkgRoot 'installed\x64-windows\bin')
+          )
+          foreach ($binDir in $vcpkgBinCandidates) {
+            if (Test-Path $binDir) {
+              Get-ChildItem $binDir -Filter *.dll | Copy-Item -Destination $exeDir -Force
+            }
+          }
+
+          Get-ChildItem -Recurse $installDir | Select-Object FullName,Length
+
+      - name: Diagnose and prove installed binaries run
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -68,7 +109,16 @@ jobs:
             throw 'deskflow-core.exe not found in portable artifact'
           }
           "Selected deskflow-core.exe: $exe" | Tee-Object -Append -FilePath $diagnostics
-          'Version check is intentionally deferred until after artifact upload. Previous GitHub-hosted runners returned -1073741515 / 0xC0000135 when launching the exe before packaging.' | Tee-Object -Append -FilePath $diagnostics
+          $version = & $exe --version
+          $exitCode = $LASTEXITCODE
+          "deskflow-core --version exitCode=$exitCode" | Tee-Object -Append -FilePath $diagnostics
+          $version | Tee-Object -Append -FilePath $diagnostics
+          if ($exitCode -ne 0) {
+            throw "deskflow-core.exe --version failed with exit code $exitCode"
+          }
+          if ($version -notmatch 'protocol v1\.9') {
+            throw "deskflow-core.exe is not the patched protocol v1.9 build: $version"
+          }
 
       - name: Add run helper and README
         shell: pwsh
