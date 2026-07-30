@@ -127,14 +127,15 @@ jobs:
 
           $version = & $exe --version 2>&1
           $exitCode = $LASTEXITCODE
+          $versionText = $version -join [Environment]::NewLine
           "deskflow-core --version exitCode=$exitCode" | Tee-Object -Append -FilePath $diagnostics
-          $version | Tee-Object -Append -FilePath $diagnostics
+          $versionText | Tee-Object -Append -FilePath $diagnostics
           if ($exitCode -ne 0) {
             "deskflow-core.exe --version failed with exit code $exitCode" | Set-Content -Encoding UTF8 $failureMarker
             exit 0
           }
-          if ($version -notmatch 'protocol v1\.9') {
-            "deskflow-core.exe is not the patched protocol v1.9 build: $version" | Set-Content -Encoding UTF8 $failureMarker
+          if ($versionText -notmatch 'protocol v1\.9') {
+            "deskflow-core.exe is not the patched protocol v1.9 build: $versionText" | Set-Content -Encoding UTF8 $failureMarker
           }
 
       - name: Add run helper and README
@@ -180,9 +181,10 @@ jobs:
             '  throw "deskflow-core.exe not found next to this script"',
             '}',
             '$version = & $exe --version',
-            'Write-Host $version',
-            'if ($version -notmatch "protocol v1\.9") {',
-            '  throw "This is not the patched protocol v1.9 build: $version"',
+            '$versionText = $version -join [Environment]::NewLine',
+            'Write-Host $versionText',
+            'if ($versionText -notmatch "protocol v1\.9") {',
+            '  throw "This is not the patched protocol v1.9 build: $versionText"',
             '}',
             '& $exe server --new-instance --debug Debug'
           ) | Set-Content -Encoding UTF8 (Join-Path $exeDir 'run-patched-deskflow-server.ps1')
