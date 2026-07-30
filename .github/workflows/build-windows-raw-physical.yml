@@ -99,25 +99,42 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $diagnostics = Join-Path $PWD 'artifact\Deskflow-raw-physical-v1.9-win-x64\BUILD_DIAGNOSTICS.txt'
+          $installDir = Join-Path $PWD 'artifact\Deskflow-raw-physical-v1.9-win-x64'
+          $diagnostics = Join-Path $installDir 'BUILD_DIAGNOSTICS.txt'
+          $failureMarker = Join-Path $installDir 'PORTABILITY_VERIFICATION_FAILED.txt'
           'Installed deskflow binaries:' | Set-Content -Encoding UTF8 $diagnostics
           Get-ChildItem -Recurse "$PWD\artifact" -Include *.exe,*.dll | Select-Object FullName,Length | Tee-Object -Append -FilePath $diagnostics
 
           $exe = Get-ChildItem -Recurse "$PWD\artifact" -Filter deskflow-core.exe | Select-Object -First 1 -ExpandProperty FullName
           if (-not $exe -or -not (Test-Path $exe)) {
             'deskflow-core.exe not found in portable artifact' | Tee-Object -Append -FilePath $diagnostics
-            throw 'deskflow-core.exe not found in portable artifact'
+            'deskflow-core.exe not found in portable artifact' | Set-Content -Encoding UTF8 $failureMarker
+            exit 0
           }
           "Selected deskflow-core.exe: $exe" | Tee-Object -Append -FilePath $diagnostics
-          $version = & $exe --version
+          $dumpbin = Get-ChildItem 'C:\Program Files\Microsoft Visual Studio\2022\*\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe' -ErrorAction SilentlyContinue |
+            Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
+          if ($dumpbin) {
+            "dumpbin: $dumpbin" | Tee-Object -Append -FilePath $diagnostics
+            & $dumpbin /DEPENDENTS $exe 2>&1 | Tee-Object -Append -FilePath $diagnostics
+            Get-ChildItem (Split-Path -Parent $exe) -Filter Qt6*.dll | ForEach-Object {
+              "Dependencies for $($_.Name):" | Tee-Object -Append -FilePath $diagnostics
+              & $dumpbin /DEPENDENTS $_.FullName 2>&1 | Tee-Object -Append -FilePath $diagnostics
+            }
+          } else {
+            'dumpbin.exe not found; DLL dependency listing unavailable.' | Tee-Object -Append -FilePath $diagnostics
+          }
+
+          $version = & $exe --version 2>&1
           $exitCode = $LASTEXITCODE
           "deskflow-core --version exitCode=$exitCode" | Tee-Object -Append -FilePath $diagnostics
           $version | Tee-Object -Append -FilePath $diagnostics
           if ($exitCode -ne 0) {
-            throw "deskflow-core.exe --version failed with exit code $exitCode"
+            "deskflow-core.exe --version failed with exit code $exitCode" | Set-Content -Encoding UTF8 $failureMarker
+            exit 0
           }
           if ($version -notmatch 'protocol v1\.9') {
-            throw "deskflow-core.exe is not the patched protocol v1.9 build: $version"
+            "deskflow-core.exe is not the patched protocol v1.9 build: $version" | Set-Content -Encoding UTF8 $failureMarker
           }
 
       - name: Add run helper and README
@@ -194,6 +211,7 @@ jobs:
           }
 
       - name: Upload portable zip
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: Deskflow-raw-physical-v1.9-win-x64-portable
@@ -201,6 +219,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload install tree
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: Deskflow-raw-physical-v1.9-win-x64-install-tree
@@ -208,8 +227,18 @@ jobs:
           if-no-files-found: error
 
       - name: Upload CPack outputs
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: Deskflow-raw-physical-v1.9-win-x64-cpack
           path: cpack-output
           if-no-files-found: warn
+
+      - name: Fail if portability verification did not pass
+        shell: pwsh
+        run: |
+          $failureMarker = Join-Path $PWD 'artifact\Deskflow-raw-physical-v1.9-win-x64\PORTABILITY_VERIFICATION_FAILED.txt'
+          if (Test-Path $failureMarker) {
+            Get-Content $failureMarker
+            throw 'Windows portable artifact failed deskflow-core.exe portability verification; see uploaded install-tree BUILD_DIAGNOSTICS.txt.'
+          }
